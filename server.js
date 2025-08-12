@@ -1,6 +1,7 @@
 const http = require('http');
 const userRouter = require('./routes/userRoutes');
 const authRouter = require('./routes/authRoutes');
+const { getOrgChart } = require('./controllers/userController');  // Import org chart function
 
 const server = http.createServer((req, res) => {
   // CORS support for frontend
@@ -13,11 +14,16 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.url.startsWith('/users')) {
-    userRouter(req, res);
-  } else if (req.url.startsWith('/auth')) {
-    authRouter(req, res);
-  } else {
+  if (req.url.startsWith('/users/org-chart') && req.method === 'GET') {
+    return getOrgChart(req, res);
+  } 
+  else if (req.url.startsWith('/users')) {
+    return userRouter(req, res);
+  } 
+  else if (req.url.startsWith('/auth')) {
+    return authRouter(req, res);
+  } 
+  else {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ status: 404, message: 'Route not found' }));
   }

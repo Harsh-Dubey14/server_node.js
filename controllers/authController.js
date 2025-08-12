@@ -10,13 +10,12 @@ function sendResponse(res, status, message, data = null) {
   res.end(JSON.stringify({ status, message, data }));
 }
 
-// Signup remains unchanged
 function signup(req, res, body) {
   try {
-    const { id, name, email, phone, dept_id, password } = JSON.parse(body);
+    const { id, name, email, phone, dept_id, password, emp_type, reports_to } = JSON.parse(body);
 
-    if (!email || !password || !id || !name || !phone || !dept_id) {
-      return sendResponse(res, 400, 'All fields are required');
+    if (!email || !password || !id || !name || !phone || !dept_id || !emp_type) {
+      return sendResponse(res, 400, 'All fields except reports_to are required');
     }
 
     const credentials = getCredentials();
@@ -29,12 +28,44 @@ function signup(req, res, body) {
     if (users.find(u => u.id === id)) {
       return sendResponse(res, 409, 'User ID already exists');
     }
+    if (!departments[dept_id]) {
+      return sendResponse(res, 400, 'Invalid department ID');
+    }
 
-    // Save to Auth.csv (plain text)
+    // Validate emp_type values
+    const validRoles = ['Director', 'Manager', 'Employee', 'Intern'];
+    if (!validRoles.includes(emp_type)) {
+      return sendResponse(res, 400, 'Invalid employee type');
+    }
+
+    // Validate reports_to based on emp_type
+    if (emp_type === 'Director') {
+      if (reports_to) {
+        return sendResponse(res, 400, 'Director cannot report to anyone');
+      }
+    } else {
+      // For other roles, reports_to is mandatory
+      if (!reports_to) {
+        return sendResponse(res, 400, 'reports_to is required for this employee type');
+      }
+
+      const supervisor = users.find(u => u.id === reports_to);
+      if (!supervisor) {
+        return sendResponse(res, 400, 'reports_to user does not exist');
+      }
+      if (emp_type === 'Manager' && supervisor.emp_type !== 'Director') {
+        return sendResponse(res, 400, 'Manager must report to a Director');
+      }
+      if (emp_type === 'Employee' && supervisor.emp_type !== 'Manager') {
+        return sendResponse(res, 400, 'Employee must report to a Manager');
+      }
+      if (emp_type === 'Intern' && supervisor.emp_type !== 'Employee') {
+        return sendResponse(res, 400, 'Intern must report to an Employee');
+      }
+    }
+
     addCredential(email, password);
-
-    // Save to User.csv
-    const newUser = { id, name, email, phone, dept_id };
+    const newUser = { id, name, email, phone, dept_id, emp_type, reports_to: reports_to || '' };
     users.push(newUser);
     writeUsers(users);
 
@@ -74,7 +105,6 @@ function login(req, res, body) {
   }
 }
 
-// Request password reset
 async function requestReset(req, res, body) {
   try {
     const { email } = JSON.parse(body);
@@ -82,7 +112,7 @@ async function requestReset(req, res, body) {
     if (!credentials.find(u => u.email === email)) {
       return sendResponse(res, 404, 'Email not found');
     }
-    const token = generateToken(email, 15); // 15 min expiry
+    const token = generateToken(email, 1);
     const resetLink = `http://localhost:5000/auth/reset-password?token=${token}`;
     await sendResetEmail(email, resetLink);
     sendResponse(res, 200, 'Reset link sent to email');
@@ -91,11 +121,9 @@ async function requestReset(req, res, body) {
   }
 }
 
-// Reset password (via link)
 function resetPassword(req, res, body) {
   try {
     let token;
-    // Get token from query string
     if (req.url.includes('?token=')) {
       token = req.url.split('?token=')[1];
       if (token.includes('&')) token = token.split('&')[0];

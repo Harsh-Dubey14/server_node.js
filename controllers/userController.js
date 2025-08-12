@@ -13,7 +13,6 @@ function getAllUsers(req, res) {
   const users = getUsers();
   const credentials = getCredentials();
   const departments = getDepartments();
-  // Map email to (hashed) password
   const emailToPassword = {};
   credentials.forEach(cred => {
     emailToPassword[cred.email] = hashPasswordForDisplay(cred.password);
@@ -132,11 +131,58 @@ async function downloadUsersAsExcel(req, res) {
   res.end();
 }
 
+// NEW: Org chart JSON builder
+function getOrgChart(req, res) {
+  try {
+    const users = getUsers();
+
+    function getChildrenByType(parentId, childType) {
+      return users
+        .filter(u => u.reports_to === parentId && u.emp_type.toLowerCase() === childType)
+        .map(u => {
+          let childrenKey = '';
+          switch(childType) {
+            case 'director': childrenKey = 'managers'; break;
+            case 'manager': childrenKey = 'employees'; break;
+            case 'employee': childrenKey = 'interns'; break;
+            case 'intern': childrenKey = ''; break;
+            default: childrenKey = '';
+          }
+          const node = { id: u.id, name: u.name };
+          if (childrenKey) {
+            node[childrenKey] = getChildrenByType(u.id, childrenKey.slice(0, -1));
+          }
+          return node;
+        });
+    }
+
+    const directors = users
+      .filter(u => u.emp_type.toLowerCase() === 'director')
+      .map(d => ({
+        id: d.id,
+        name: d.name,
+        managers: getChildrenByType(d.id, 'manager')
+      }));
+
+    const orgChart = {
+      organization: "Expound Technivo",
+      directors
+    };
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(orgChart));
+  } catch (err) {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 500, message: 'Failed to build org chart' }));
+  }
+}
+
 module.exports = {
   getAllUsers,
   getUserById,
   addUser,
   updateUser,
   deleteUser,
-  downloadUsersAsExcel
+  downloadUsersAsExcel,
+  getOrgChart
 };

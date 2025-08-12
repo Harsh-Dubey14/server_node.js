@@ -1,9 +1,7 @@
 const crypto = require('crypto');
-
-// In-memory token store: { token: { email, expiresAt } }
 const tokenStore = {};
 
-function generateToken(email, expiresInMinutes = 15) {
+function generateToken(email, expiresInMinutes = 1) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Date.now() + expiresInMinutes * 60 * 1000;
   tokenStore[token] = { email, expiresAt };
